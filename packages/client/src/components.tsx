@@ -18,6 +18,9 @@ export function Modal({ title, onClose, children, className }: { title: string; 
 
 export function UnitFace({ unit }: { unit: Unit }) {
   const card = cardById.get(unit.card)!;
+  if (card.category === 'field') return <>
+    <span className="card-overline">场地魔法</span><strong>{card.name}</strong>
+  </>;
   const attack = card.attack;
   const index = unit.star - 1;
   const damage = attack?.percent ? `${attack.percent}% HP` : attack?.damageByStar?.[index] ?? '—';
@@ -35,17 +38,17 @@ export function UnitFace({ unit }: { unit: Unit }) {
 }
 export function hp(value: number): string { return Number.isInteger(value) ? String(value) : value.toFixed(1); }
 
-export function BoardRow({ enemy, field, selected, highlighted, active, onUnit, onEmpty, onDrop, onHp, taunt, battle, canDrag, frame }: {
-  enemy: boolean; field: (Unit | null)[]; selected?: number; highlighted: Set<number>; active: Set<number>;
+export function BoardRow({ enemy, field, aSlot, selected, highlighted, active, onUnit, onEmpty, onDrop, onHp, taunt, battle, canDrag, frame }: {
+  enemy: boolean; field: (Unit | null)[]; aSlot: Unit | null; selected?: number; highlighted: Set<number>; active: Set<number>;
   onUnit: (unit: Unit, slot: number) => void; onEmpty?: (slot: number) => void; onDrop?: (id: number, slot: number) => void;
   onHp: (unit: Unit) => void; taunt: boolean; battle: boolean; canDrag: boolean;
   frame?: BattleFrame;
 }) {
   const base = positions.order.map((position, index) => ({ index, name: positions.namesZh[position as keyof typeof positions.namesZh] }));
-  const order = [{ index: -1, name: 'a' }, ...(enemy ? base.reverse() : base)];
+  const order = [{ index: -1, name: 'a 位' }, ...(enemy ? base.reverse() : base)];
   return <div className={`board-row ${enemy ? 'enemy' : 'friendly'}`}>
     {order.map(({ index, name }) => {
-      const unit = field[index];
+      const unit = index === -1 ? aSlot : field[index];
       const card = unit && cardById.get(unit.card)!;
       const event = frame?.entry;
       const eventKind = battle && unit && event?.unit === unit.id ? event.kind : undefined;
@@ -61,12 +64,14 @@ export function BoardRow({ enemy, field, selected, highlighted, active, onUnit, 
         battle && unit.star === 2 && card?.abilities.some(ability => ability.effect === 'prevent_destruction_once') && !unit.onceUsed && '免破坏',
         battle && unit.acted && '已行动',
         unit.flipped && '翻面',
+        unit.warded && '免疫敌方负面效果',
+        unit.attackLocked && '攻击受限',
+        (unit.activeLocked || unit.nonMandatoryLocked) && '技能封锁',
       ].filter(Boolean) : [];
       return <div className={`slot ${eventKind ? `event-${eventKind}` : ''}`} key={index} style={phaseStyle}
-        onDragOver={event => onDrop && index >= 0 && event.preventDefault()}
-        onDrop={event => { event.preventDefault(); const id = Number(event.dataTransfer.getData('text/plain')); if (id && index >= 0) onDrop?.(id, index); }}>
-        {index < 0 ? <div className="empty locked" title="a 位锁定"><span>◇</span><b>a 位</b></div>
-          : unit ? <button className={`unit-card ${card?.category} ${selected === unit.id ? 'selected' : ''} ${highlighted.has(unit.id) ? 'targeted' : ''} ${active.has(unit.id) ? 'actionable' : ''}`}
+        onDragOver={event => onDrop && event.preventDefault()}
+        onDrop={event => { event.preventDefault(); const id = Number(event.dataTransfer.getData('text/plain')); if (id) onDrop?.(id, index); }}>
+        {unit ? <button className={`unit-card ${card?.category} ${selected === unit.id ? 'selected' : ''} ${highlighted.has(unit.id) ? 'targeted' : ''} ${active.has(unit.id) ? 'actionable' : ''}`}
             draggable={canDrag && !enemy} onDragStart={event => event.dataTransfer.setData('text/plain', String(unit.id))}
             onClick={() => onUnit(unit, index)} title={`${name} · ${card?.name}`}><UnitFace unit={unit} /></button>
             : <button className="empty" onClick={() => onEmpty?.(index)} title={`空站位 ${name}`}><span>◇</span><b>{name}</b></button>}
@@ -77,10 +82,11 @@ export function BoardRow({ enemy, field, selected, highlighted, active, onUnit, 
           <span aria-hidden="true" className={`damage-float ${eventKind}`} key={frame!.index}>
             {eventKind === 'heal' ? '+' : '−'}{hp(event.amount)}
           </span>}
-        {unit ? <button className={`hp${battle && unit.acted ? ' acted' : ''}`} onClick={() => onHp(unit)} title={`${name} · 查看从者生命明细`}>
+        {index === -1 ? <div className="hp vacant">场地魔法</div>
+          : unit ? <button className={`hp${battle && unit.acted ? ' acted' : ''}`} onClick={() => onHp(unit)} title={`${name} · 查看从者生命明细`}>
           <span>{name} · HP {hp(unit.hp)}/{hp(maxHp(unit))}</span>
           {!!flags.length && <small>{flags.join(' · ')}</small>}
-        </button> : <div className="hp vacant">{index < 0 ? '锁定' : 'HP —'}</div>}
+        </button> : <div className="hp vacant">HP —</div>}
       </div>;
     })}
   </div>;

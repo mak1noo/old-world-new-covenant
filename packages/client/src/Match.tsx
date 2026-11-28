@@ -38,11 +38,15 @@ export function Match({ view: incomingView, legal, change, exit, restart, frame,
   const playerName = (side: Side) => view.playerNames?.[side] ?? (side === view.side ? ownName : opponentName);
   const ownNickname = playerName(view.side);
   const opponentNickname = playerName(other(view.side));
+  const playerAvatar = (side: Side) => view.playerAvatars?.[side] ?? null;
+  const ownAvatar = playerAvatar(view.side);
+  const opponentAvatar = playerAvatar(other(view.side));
   const prep = !spectator && !blocked && view.phase === 'prep' && !view.own.ready && !view.pending && !frame;
   const turn = !spectator && !blocked && battle && view.active === view.side && !view.pending && !frame;
   const slotFrame = battle && frame?.entry.battle === view.battle && frame.entry.round === view.round ? frame : undefined;
   const active = new Set(legal.flatMap(intent => 'id' in intent ? [intent.id] : []));
   const selectedUnit = view.own.field.find(unit => unit?.id === selected);
+  const selectedField = [view.own.aSlot, ...view.own.bench].find(unit => unit?.id === selected);
   const byUnit = legal.filter(intent => 'id' in intent && intent.id === selected);
   const targeted = new Set<number>();
   const abilities = byUnit.filter(intent => intent.type === 'ability');
@@ -107,16 +111,18 @@ export function Match({ view: incomingView, legal, change, exit, restart, frame,
     }
   }
   const changeSlot = (id: number, slot: number) => {
-    if (prep) commit({ type: 'place', id, slot });
+    const unit = [view.own.aSlot, ...view.own.field, ...view.own.bench].find(candidate => candidate?.id === id);
+    if (prep && unit && (definition(unit).category === 'field') === (slot === -1)) commit({ type: 'place', id, slot });
   };
   const inspectUnit = (unit: Unit) => setPreview({ card: definition(unit), star: unit.star, unitId: unit.id });
   const previewUnit = preview?.unitId === undefined ? undefined :
-    [...view.own.field, ...view.opponent.field, ...view.own.bench, ...(observer?.bench ?? [])]
+    [view.own.aSlot, view.opponent.aSlot, ...view.own.field, ...view.opponent.field, ...view.own.bench, ...(observer?.bench ?? [])]
       .find(unit => unit?.id === preview.unitId) ?? undefined;
   function selectUnit(unit: Unit, slot?: number) {
     if (selectTarget(unit)) return;
-    if (prep && slot !== undefined && selectedUnit && selectedUnit.id !== unit.id) {
-      changeSlot(selectedUnit.id, slot);
+    const source = slot === -1 ? selectedField : selectedUnit;
+    if (prep && slot !== undefined && source && source.id !== unit.id && (definition(source).category === 'field') === (slot === -1)) {
+      changeSlot(source.id, slot);
       return;
     }
     inspectUnit(unit);
@@ -184,7 +190,8 @@ export function Match({ view: incomingView, legal, change, exit, restart, frame,
       <div className="match-play-area">
         <section className="battlefield" aria-label="战场">
           <div className="player-bar">
-            <span className="avatar enemy-avatar" aria-hidden="true">◆</span><strong className="player-name" title={opponentNickname}>{opponentNickname}</strong>
+            {opponentAvatar ? <img className="avatar enemy-avatar" src={opponentAvatar} alt="" />
+              : <span className="avatar enemy-avatar" aria-hidden="true">◆</span>}<strong className="player-name" title={opponentNickname}>{opponentNickname}</strong>
             <button className="life" title="敌方玩家生命明细" onClick={() => playerDetail(other(view.side))}>♥ {view.opponent.hp}/{view.playerHpLimit}</button>
             <span className="stat">速度 <b>{view.opponent.speed}</b></span>
             {battle && <span className="stat" aria-label={`${opponentName}攻击大轮`}>攻击大轮 <b>{view.attackRounds[other(view.side)]}</b></span>}
@@ -194,7 +201,7 @@ export function Match({ view: incomingView, legal, change, exit, restart, frame,
           </div>
           {observer ? <ObservedInventory name={opponentName} inventory={observer} deck={view.observedDecks?.[other(view.side)]} preview={setPreview} /> :
             <BenchBacks count={view.opponent.benchCount} />}
-          <BoardRow enemy field={view.opponent.field} highlighted={targeted} active={new Set()} onUnit={unit => { if (!selectTarget(unit)) inspectUnit(unit); }}
+          <BoardRow enemy field={view.opponent.field} aSlot={view.opponent.aSlot} highlighted={targeted} active={new Set()} onUnit={unit => { if (!selectTarget(unit)) inspectUnit(unit); }}
             onHp={unitDetail} frame={slotFrame} taunt={view.opponent.skills.includes(taunt)} battle={battle} canDrag={false} />
           <div className="phase">
             <div key={`${view.phase}-${view.round}`}><span className="gold">◇</span><strong>{view.phase === 'finished' ? '对局结束' : view.pending && !battle ? '战斗开始' : battle ? '战斗阶段' : '准备阶段'}</strong>
@@ -210,12 +217,13 @@ export function Match({ view: incomingView, legal, change, exit, restart, frame,
               {frame.entry.text}
               {frame.entry.amount === undefined ? '' : ` · ${frame.entry.kind === 'heal' ? '+' : '−'}${hp(frame.entry.amount)} HP`}</span>}
           </div>
-          <BoardRow enemy={false} field={view.own.field} selected={selected} highlighted={targeted} active={active}
+          <BoardRow enemy={false} field={view.own.field} aSlot={view.own.aSlot} selected={selected} highlighted={targeted} active={active}
             onUnit={(unit, slot) => selectUnit(unit, slot)}
             onEmpty={slot => selected && changeSlot(selected, slot)} onDrop={prep ? changeSlot : undefined}
             onHp={unitDetail} frame={slotFrame} taunt={view.own.skills.includes(taunt)} battle={battle} canDrag={prep} />
           <div className="player-bar">
-            <span className="avatar" aria-hidden="true">◆</span><strong className="player-name" title={ownNickname}>{ownNickname}</strong>
+            {ownAvatar ? <img className="avatar" src={ownAvatar} alt="" />
+              : <span className="avatar" aria-hidden="true">◆</span>}<strong className="player-name" title={ownNickname}>{ownNickname}</strong>
             <button className="life" title="我方玩家生命明细" onClick={() => playerDetail(view.side)}>♥ {view.own.hp}/{view.playerHpLimit}</button>
             <span className="stat">速度 <b>{ownSpeed}</b></span>
             {battle && <span className="stat" aria-label={`${ownName}攻击大轮`}>攻击大轮 <b>{view.attackRounds[view.side]}</b></span>}

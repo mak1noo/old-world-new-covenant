@@ -1,6 +1,6 @@
 import { other, speed, type Game, type Player, type Side } from './game';
 
-export type PublicPlayer = Pick<Player, 'hp' | 'field' | 'skills' | 'ready'> & { benchCount: number; speed: number };
+export type PublicPlayer = Pick<Player, 'hp' | 'field' | 'aSlot' | 'skills' | 'ready'> & { benchCount: number; speed: number };
 export type PublicBoard = [PublicPlayer, PublicPlayer];
 export type SpectatorInventory = Pick<Player, 'lp' | 'hand' | 'shop' | 'bench'>;
 export type MatchView = {
@@ -9,12 +9,13 @@ export type MatchView = {
   opponent: PublicPlayer;
   log: Game['log'];
   playerNames?: [string | null, string | null];
+  playerAvatars?: [string | null, string | null];
   observedOpponent?: SpectatorInventory;
   observedDecks?: [Player['deck'], Player['deck']];
   pending?: { label: string; side: Side; options: { value: number; label: string }[] };
 };
-export function publicPlayer(player: Pick<Player, 'hp' | 'field' | 'skills' | 'ready' | 'bench'>): PublicPlayer {
-  return { hp: player.hp, field: structuredClone(player.field), skills: [...player.skills], ready: player.ready,
+export function publicPlayer(player: Pick<Player, 'hp' | 'field' | 'aSlot' | 'skills' | 'ready' | 'bench'>): PublicPlayer {
+  return { hp: player.hp, field: structuredClone(player.field), aSlot: structuredClone(player.aSlot), skills: [...player.skills], ready: player.ready,
     benchCount: player.bench.length, speed: speed(player) };
 }
 export function captureBoard(game: Game): PublicBoard {
@@ -45,11 +46,11 @@ export function spectatorView(game: Game, log: Game['log']): MatchView {
 export function orientSpectatorView(view: MatchView, side: Side): MatchView {
   if (view.side === side || !view.observedOpponent) return view;
   const { lp, hand, shop, bench } = view.own;
-  const { hp, field, skills, ready } = view.opponent;
+  const { hp, field, aSlot, skills, ready } = view.opponent;
   return {
     ...view,
     side,
-    own: { ...view.observedOpponent, hp, field, skills, ready, aSlot: null, loveUsed: false, resetUsed: false },
+    own: { ...view.observedOpponent, hp, field, aSlot, skills, ready, loveUsed: false, resetUsed: false },
     opponent: publicPlayer(view.own),
     observedOpponent: { lp, hand, shop, bench },
   };
@@ -60,7 +61,7 @@ export function visibleSimulation(game: Game, side: Side, snapshot: PublicBoard)
   const players = [] as unknown as Game['players'];
   players[side] = { ...structuredClone(view.own), deck: [], won: false };
   players[rival] = { ...structuredClone(view.opponent), lp: 0, deck: [], hand: [], shop: [], bench: [],
-    won: false, loveUsed: false, resetUsed: false, aSlot: null };
+    won: false, loveUsed: false, resetUsed: false };
   return { players, phase: view.phase, playerHpLimit: view.playerHpLimit, battle: view.battle, round: view.round, attackRounds: view.attackRounds, first: view.first, active: view.active,
     winner: view.winner, rng: 1, nextId: 1000000, nextUnitId: [1000001, 1000002], progress: game.progress, noDamageRounds: game.noDamageRounds, log: [] };
 }

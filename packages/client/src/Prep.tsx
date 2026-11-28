@@ -39,7 +39,7 @@ export function Bench({ view, enabled, change, selected, onUnit }: {
   return <section className="bench" onDragOver={event => enabled && event.preventDefault()} onDrop={event => {
     event.preventDefault();
     const id = Number(event.dataTransfer.getData('text/plain'));
-    if (enabled && view.own.field.some(unit => unit?.id === id)) change({ type: 'bench', id });
+    if (enabled && [view.own.aSlot, ...view.own.field].some(unit => unit?.id === id)) change({ type: 'bench', id });
   }}>
     <div className="section-title"><h2>我方升华区</h2><span className="muted">{view.own.bench.length} 张</span></div>
     <div className="bench-cards">{view.own.bench.length ? view.own.bench.map(unit =>
@@ -52,8 +52,8 @@ export function Bench({ view, enabled, change, selected, onUnit }: {
       <button className="quiet" title="卖出选中的升华区卡牌" onClick={() => change({ type: 'sell', id: selected })}>
         卖出 · {sale(view.own.bench.find(unit => unit.id === selected)!)} lp
       </button>}
-    {enabled && selected && view.own.field.some(unit => unit?.id === selected) &&
-      <button className="quiet" title="收回选中从者" onClick={() => change({ type: 'bench', id: selected })}>收回选中从者</button>}
+    {enabled && selected && [view.own.aSlot, ...view.own.field].some(unit => unit?.id === selected) &&
+      <button className="quiet" title="收回选中卡牌" onClick={() => change({ type: 'bench', id: selected })}>收回选中卡牌</button>}
   </section>;
 }
 
@@ -63,7 +63,7 @@ export function Prep({ view, change, onPreview, blocked }: { view: MatchView; ch
   const [panel, setPanel] = useState<'fusion' | 'star' | 'skills' | 'conversion'>();
   const hand = [...player.hand].sort((left, right) => ordinal(left) - ordinal(right));
   const selection = hand.filter(raw => ids.includes(raw.id));
-  const inventory = [...player.bench, ...player.field.flatMap(unit => unit ? [unit] : [])];
+  const inventory = [...player.bench, ...[player.aSlot, ...player.field].flatMap(unit => unit ? [unit] : [])];
   const toggle = (id: number) => setIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   const selectedIds = selection.map(card => card.id);
   const results = constants.serials.filter(serial => canSublimate(selection, serial));
@@ -195,7 +195,7 @@ function Fusion({ option: { card, recipe, materials, craftable }, enabled, send 
     ? group.filter(unit => chosen.includes(unit.id)).map(unit => unit.id)
     : [...group].sort((left, right) => left.star - right.star).slice(0, recipe.materials[index].count).map(unit => unit.id));
   return <details className="option">
-    <summary><strong>{card.name}</strong> · {card.category === 'highFusion' ? '高阶融合' : '融合'} · {recipe.lpCost} lp
+    <summary><strong>{card.name}</strong> · {card.category === 'field' ? '场地魔法' : card.category === 'highFusion' ? '高阶融合' : '融合'} · {recipe.lpCost} lp
       {!craftable && <small className="muted"> · 暂不可合成</small>}</summary>
     {materials.map((group, index) => <fieldset key={recipe.materials[index].id}>
       <legend>{cardById.get(recipe.materials[index].id)?.name} · {group.length}/{recipe.materials[index].count}</legend>

@@ -10,6 +10,7 @@ const categories = [
   { value: 'base', label: '升华卡' },
   { value: 'fusion', label: '融合卡' },
   { value: 'highFusion', label: '高阶融合卡' },
+  { value: 'field', label: '场地魔法' },
 ] as const;
 const abilityKinds: Record<string, string> = {
   active: '主动技', triggered: '触发技', continuous: '持续效果',
@@ -48,11 +49,11 @@ export function CardDetails({ card, star, unit, visit }: { card: Card; star: num
     : attack?.mode === 'sequential' ? '沿选定方向逐格攻击，跳过空位'
     : names(attack?.targets);
   return <div className="card-details">
-    <p className="card-detail-meta">{categories.find(category => category.value === card.category)?.label} · {card.race}
+    <p className="card-detail-meta">{categories.find(category => category.value === card.category)?.label}{card.category !== 'field' && <> · {card.race}</>}
       {card.serial !== undefined && ` · 编号 ${card.serial}`}
-      {unit && <span> · 当前 HP {hp(unit.hp)} / {hp(maxHp(unit))}</span>}
+      {unit && card.category !== 'field' && <span> · 当前 HP {hp(unit.hp)} / {hp(maxHp(unit))}</span>}
     </p>
-    <table className="card-values">
+    {card.category === 'field' ? <p>a 位专用 · 无法被攻击</p> : <table className="card-values">
       <thead><tr><th scope="col">星级</th>{card.hpByStar.map((_, index) =>
         <th scope="col" key={index} className={star === index + 1 ? 'current-star' : ''}>{index + 1} 星</th>)}</tr></thead>
       <tbody>
@@ -65,7 +66,7 @@ export function CardDetails({ card, star, unit, visit }: { card: Card; star: num
         }</td>)}</tr>
         {card.defenseByStar && <tr><th scope="row">防御</th>{card.defenseByStar.map((value, index) => <td key={index}>{value}</td>)}</tr>}
       </tbody>
-    </table>
+    </table>}
     {attack && <p><b>攻击范围</b> {range}{attack.hitAll && attack.targets?.length && attack.targets.length > 1 ? '（同时命中）' : ''}</p>}
     {attack?.alternate && <p><b>{targetNames[attack.alternate.condition.ownPos]}位攻击</b> {names(attack.alternate.targets)}
       {attack.alternate.hitAll && '（同时命中）'} · {attack.alternate.damageByStar.join(' / ')}</p>}
@@ -88,14 +89,15 @@ export function CardGuide({ onClose, player }: { onClose: () => void; player?: M
   const [category, setCategory] = useState<(typeof categories)[number]['value']>('base');
   const [id, setId] = useState<string>();
   const [filter, setFilter] = useState<FusionFilter>('all');
-  const inventory = player ? [...player.bench, ...player.field.filter((unit): unit is Unit => unit !== null && !unit.temporary)] : [];
+  const inventory = player ? [...player.bench, ...[player.aSlot, ...player.field].filter((unit): unit is Unit => unit !== null && !unit.temporary)] : [];
   const available = new Set(fusionOptions(inventory, player?.lp ?? 0)
     .filter(option => option.craftable).map(option => option.card.id));
   const choices = cards.filter(card => card.category === category &&
     (category === 'base' || filter === 'all' || available.has(card.id)));
   const selected = choices.find(card => card.id === id) ?? choices[0];
   function visit(card: Card) {
-    if (card.category === 'base' || card.category === 'fusion' || card.category === 'highFusion') setCategory(card.category);
+    const tab = categories.find(category => category.value === card.category);
+    if (tab) setCategory(tab.value);
     setFilter('all');
     setId(card.id);
   }
@@ -113,7 +115,7 @@ export function CardGuide({ onClose, player }: { onClose: () => void; player?: M
     {category !== 'base' && <FusionFilterButtons value={filter} change={setFilter} />}
     <div className="guide-content">
       <div className="guide-cards" aria-label="卡牌列表">
-        {category === 'base' ? choices.map(cardButton) : <FusionGroups cards={choices} render={cardButton} />}
+        {category === 'base' || category === 'field' ? choices.map(cardButton) : <FusionGroups cards={choices} render={cardButton} />}
       </div>
       {selected ? <section className="guide-details" aria-label={selected.name}>
         <h3>{selected.name}</h3>

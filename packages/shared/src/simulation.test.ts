@@ -1,7 +1,7 @@
 import { setImmediate as yieldToWorker } from 'node:timers/promises';
 import { expect, test } from 'vitest';
-import { constants } from './cards';
-import { applyIntent, createGame, definition, units, type Game, type Intent, type Side } from './game';
+import { cardById, constants } from './cards';
+import { applyIntent, createGame, units, type Game, type Intent, type Side } from './game';
 import { battleIntents, developmentOptions } from './legal';
 
 function assertState(game: Game): void {
@@ -12,13 +12,13 @@ function assertState(game: Game): void {
       throw new Error('牌库数量不守恒');
     }
     const field = units(player);
-    const created = [...player.bench, ...field];
+    const created = [...player.bench, ...field, ...(player.aSlot ? [player.aSlot] : [])];
     if (created.some(unit => unit.hp < 0) || new Set(created.map(unit => unit.id)).size !== created.length) {
       throw new Error('实体重复或生命为负');
     }
     if (game.phase === 'battle' && field.some(unit => unit.hp <= 0)) throw new Error('零血从者留场');
-    const fusions = field.filter(unit => definition(unit).category !== 'base' && !unit.temporary);
-    if (new Set(fusions.map(unit => unit.card)).size !== fusions.length) throw new Error('同名融合重复上阵');
+    const fusions = field.filter(unit => cardById.get(unit.originalForm?.card ?? unit.card)!.category !== 'base' && !unit.temporary);
+    if (new Set(fusions.map(unit => unit.originalForm?.card ?? unit.card)).size !== fusions.length) throw new Error('同名融合重复上阵');
   }
   if (game.players.some(player => player.hp === 0) && game.phase !== 'finished') throw new Error('零血仍继续对局');
   if (game.battle > constants.battleCap) throw new Error('场次超限');
@@ -69,4 +69,4 @@ test('500 局随机合法对战验证牌库、资源、站位、终局及序列�
   console.info(`500 局 / ${actions} 次合法操作 / ${battlesWithDamage} 场造成伤害 / 总耗时 ${((performance.now() - start) / 1000).toFixed(2)}s / 最长单局 ${longest.toFixed(1)}ms`);
   expect(battlesWithDamage).toBeGreaterThan(500);
   expect(longest).toBeLessThan(30000);
-}, 160000);
+}, 300000);

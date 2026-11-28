@@ -59,6 +59,7 @@ function send(socket: WebSocket | null, message: ServerMessage): void {
 export function attachRooms(server: Server, options: {
   seed?: () => number; aiDelay?: number; reconnectMs?: number;
   accountName?: (request: IncomingMessage) => string | null;
+  avatarFor?: (name: string | null) => string | null;
 } = {}): WebSocketServer {
   const wss = new WebSocketServer({
     server, path: '/ws', maxPayload: 8_192,
@@ -138,6 +139,8 @@ export function attachRooms(server: Server, options: {
     }
     const view = side === null ? spectatorView(room.game, room.observedLog) : viewFor(room.game, side, room.snapshot!);
     view.playerNames = [room.seats[0]?.name ?? null, room.seats[1]?.name ?? null];
+    view.playerAvatars = [options.avatarFor?.(room.seats[0]?.name ?? null) ?? null,
+      options.avatarFor?.(room.seats[1]?.name ?? null) ?? null];
     send(socket, { type: 'state', view, legal: side === null ? [] : battleIntents(room.game, side) });
   }
   function publish(room: Room): void {

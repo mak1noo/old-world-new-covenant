@@ -83,3 +83,10 @@ M0–M7 已实施并通过本轮验收。测试结果与范围见 TEST-REPORT.md
 - 变号牌使用 `RawCard.changed` 记录本次抽到后是否变过号。牌回库时恢复印刷序号与升华资格。客户端标「仅作数字」，服务端与 AI 共用升华资格检查。
 - 每场战斗按 `closing`、`result` 顺序播放。结束横幅沿用开战特效，胜负横幅展示实际扣血并多停留约 0.85 秒。
 - 规则修正版打包时包含独立服务端、客户端构建和一键启动脚本。
+
+### 账号数据外置与头像
+
+- 账号数据默认保存在桌面的「旧界新约账号」文件夹（`accounts.json` 与 `avatars/`），不再写入游戏目录；旧版游戏目录里的 `accounts.json` 和 `%APPDATA%\旧界新约\accounts.json` 会在首次启动时自动迁移。
+- 位置解析在 `packages/server/src/accounts.ts` 的 `defaultAccountsFile`，支持环境变量 `COVENANT_DATA_DIR`（数据文件夹）和 `COVENANT_ACCOUNTS_FILE`（直接指定文件）覆盖。
+- 头像接口在 `accountRoutes` 内（上传/读取/移除），客户端实现在 `packages/client/src/Account.tsx`；对局玩家条头像来自房间视图的 `playerAvatars`（`packages/server/src/room.ts`、`packages/shared/src/view.ts`）。
+- `pnpm test` 覆盖账号、头像、默认目录与旧文件迁移；构建后需在浏览器里验证账号面板和对局玩家条的头像显示。

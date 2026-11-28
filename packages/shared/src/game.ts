@@ -3,10 +3,16 @@ import { cardById, cardBySerial, constants, positions, purchasedUpgrade, skillBy
 export type Side = 0 | 1;
 export type RawCard = { id: number; printed: string; serial: string; changed?: true };
 export type Unit = { id: number; card: string; star: number; hp: number; acted: boolean; auraHp?: number; defense?: number; stack?: number;
-  onceUsed?: boolean; temporary?: boolean; bonusHp?: number; sweep?: { column: number; step: number }; flipped?: boolean };
+  onceUsed?: boolean; temporary?: boolean; bonusHp?: number; sweep?: { column: number; step: number }; flipped?: boolean;
+  warded?: boolean; gifted?: boolean; returnsAfter?: { id: number; slot: number };
+  trueGrowth?: number; marks?: Record<number, number>;
+  originalForm?: { card: string; star: number };
+  attackPenalty?: number; defensePenalty?: number; defenseFactor?: number;
+  attackLocked?: boolean; activeLocked?: boolean; nonMandatoryLocked?: boolean; lockUsed?: boolean;
+};
 export type Player = {
   hp: number; lp: number; deck: RawCard[]; hand: RawCard[]; shop: (RawCard | null)[];
-  bench: Unit[]; field: (Unit | null)[]; aSlot: null; skills: string[];
+  bench: Unit[]; field: (Unit | null)[]; aSlot: Unit | null; skills: string[];
   ready: boolean; won: boolean; loveUsed: boolean; resetUsed: boolean;
 };
 export type LogEntry = {
@@ -61,10 +67,12 @@ export const units = (player: Pick<Player, 'field'>): Unit[] => player.field.fil
 export const definition = (unit: Unit): Card => cardById.get(unit.card)!;
 export const maxHp = (unit: Unit): number => definition(unit).hpByStar[unit.star - 1] + (unit.auraHp ?? 0) + (unit.bonusHp ?? 0);
 const abilityOf = (unit: Unit, effect: string) => definition(unit).abilities.find(ability =>
-  ability.effect === effect && !unit.flipped && (ability.condition?.selfStar === undefined || ability.condition.selfStar === unit.star));
+  ability.effect === effect && !unit.flipped && (!unit.nonMandatoryLocked || ability.mandatory) && (ability.condition?.selfStar === undefined || ability.condition.selfStar === unit.star));
 function activeSpirit(player: Player, opening = false): Unit | undefined {
   return units(player).find(unit => (opening || unit.hp > 0) && abilityOf(unit, 'on_kill_gain_lp'));
 }
+export const canUseActive = (unit: Unit): boolean => !unit.flipped && !unit.activeLocked && !unit.nonMandatoryLocked;
+const mechanical = (unit: Unit): boolean => definition(unit).race.split('、').includes('机械种');
 const numberAt = (value: unknown, unit: Unit): number => Array.isArray(value) ? Number(value[unit.star - 1]) : Number(value);
 function adjacent(player: Player, unit: Unit): Unit[] {
   const index = player.field.indexOf(unit);
@@ -108,9 +116,12 @@ function attackBoost(player: Player, unit: Unit): number {
   const stack = capped ? Math.min(unit.stack ?? 0, Number(capped.params.cap) - (card.attack?.damageByStar?.[unit.star - 1] ?? 0))
     : abilityOf(unit, 'stack_damage_on_kill') ? unit.stack ?? 0 : 0;
   const pure = card.abilities.find(ability => ability.effect === 'conditional_damage_bonus' && ability.params.condition);
-  const pureBonus = !unit.flipped && pure && units(player).every(ally => definition(ally).race === card.race)
+  const baseOnly = (pure?.params.condition as { mechanicalBaseOnly?: boolean } | undefined)?.mechanicalBaseOnly;
+  const pureBonus = !unit.flipped && pure && units(player).every(ally => (baseOnly && definition(ally).category !== 'base') || mechanical(ally))
     ? Number(pure.params.bonus) : 0;
-  return adjacentBonus + midBonus + stack + (card.attack?.true ? 0 : pureBonus);
+  const starlight = units(player).reduce((sum, ally) =>
+    sum + (ally === unit ? 0 : Number(abilityOf(ally, 'starry_aura')?.params.attack ?? 0)), 0);
+  return adjacentBonus + midBonus + stack + starlight + (card.attack?.true ? 0 : pureBonus) - (unit.attackPenalty ?? 0);
 }
 export const speed = (player: Pick<Player, 'field'>): number => units(player).reduce((total, unit) => total + definition(unit).apByStar[unit.star - 1], 0);
 function rule(condition: unknown, message: string): asserts condition {
@@ -195,6 +206,7 @@ function remove<T extends { id: number }>(pool: T[], ids: number[]): T[] {
   return pool.filter(item => !ids.includes(item.id));
 }
 function removeUnits(player: Player, ids: number[]): void {
+  if (player.aSlot && ids.includes(player.aSlot.id)) player.aSlot = null;
   player.bench = remove(player.bench, ids);
   player.field = player.field.map(unit => unit && !ids.includes(unit.id) ? unit : null);
 }
@@ -248,7 +260,7 @@ function prepareAction(state: Game, side: Side, intent: Intent, resolution: Reso
     return;
   }
   rule(!player.ready, '已准备完成');
-  const inventory = [...player.bench, ...units(player)];
+  const inventory = [...player.bench, ...units(player), ...(player.aSlot ? [player.aSlot] : [])];
   switch (intent.type) {
     case 'ready':
       player.ready = true;
@@ -286,8 +298,16 @@ function prepareAction(state: Game, side: Side, intent: Intent, resolution: Reso
       player.lp++;
       return;
     case 'place': {
-      rule(validSlot(intent.slot, constants.fieldSlots), '目标站位不可用');
+      rule(intent.slot === -1 || validSlot(intent.slot, constants.fieldSlots), '目标站位不可用');
       const [unit] = select(inventory, [intent.id]);
+      rule((definition(unit).category === 'field') === (intent.slot === -1), 'a 位仅可放置场地魔法');
+      if (intent.slot === -1) {
+        if (player.aSlot === unit) return;
+        if (player.aSlot) player.bench.push(player.aSlot);
+        removeUnits(player, [unit.id]);
+        player.aSlot = unit;
+        return;
+      }
       const from = player.field.indexOf(unit);
       const occupant = player.field[intent.slot];
       if (from === intent.slot) return;
@@ -302,7 +322,8 @@ function prepareAction(state: Game, side: Side, intent: Intent, resolution: Reso
       return;
     }
     case 'bench': {
-      const [unit] = select(units(player), [intent.id]);
+      const [unit] = select(inventory, [intent.id]);
+      rule(player.field.includes(unit) || player.aSlot === unit, '只能收回已上阵的卡牌');
       removeUnits(player, [unit.id]);
       player.bench.push(unit);
       return;
@@ -397,6 +418,24 @@ function prepareAction(state: Game, side: Side, intent: Intent, resolution: Reso
     default: throw new Error('当前为准备阶段');
   }
 }
+function resetBattleEffects(unit: Unit): void {
+  if (unit.originalForm) {
+    Object.assign(unit, unit.originalForm);
+    delete unit.originalForm;
+  }
+  delete unit.warded;
+  delete unit.gifted;
+  delete unit.returnsAfter;
+  delete unit.trueGrowth;
+  delete unit.marks;
+  delete unit.attackPenalty;
+  delete unit.defensePenalty;
+  delete unit.defenseFactor;
+  delete unit.attackLocked;
+  delete unit.activeLocked;
+  delete unit.nonMandatoryLocked;
+  delete unit.lockUsed;
+}
 function startBattle(state: Game, resolution: Resolution): void {
   state.phase = 'battle';
   const difference = speed(state.players[0]) - speed(state.players[1]);
@@ -407,6 +446,7 @@ function startBattle(state: Game, resolution: Resolution): void {
   state.progress = false;
   state.noDamageRounds = 0;
   for (const player of state.players) for (const unit of units(player)) {
+    resetBattleEffects(unit);
     unit.auraHp = unit.bonusHp = 0;
     unit.hp = maxHp(unit);
     unit.acted = false;
@@ -429,6 +469,13 @@ function startBattle(state: Game, resolution: Resolution): void {
           chosen.bonusHp = (chosen.bonusHp ?? 0) + bonus;
           chosen.hp += bonus;
         }
+      }
+      if (abilityOf(unit, 'battle_start_mothership') && choose(resolution, {
+        side, label: '发动母舰到临者的降临干扰？',
+        options: [{ value: 1, label: '发动' }, { value: 0, label: '放弃' }],
+      })) {
+        for (const enemy of units(state.players[other(side)])) if (!enemy.warded) enemy.activeLocked = true;
+        state.log.push({ kind: 'effect', text: '母舰到临者发动降临干扰', battle: state.battle, round: state.round, player: side, unit: unit.id });
       }
       if (definition(unit).attack?.mode === 'sequential') {
         const step = choose(resolution, { side, label: '选择螺旋终灭的横扫方向',
@@ -457,6 +504,7 @@ function finishBattle(state: Game, winner: Side | null): void {
     const player = state.players[side];
     player.field = player.field.map(unit => unit?.temporary ? null : unit);
     for (const unit of [...units(player), ...player.bench]) {
+      resetBattleEffects(unit);
       unit.auraHp = unit.bonusHp = unit.defense = unit.stack = 0;
       unit.acted = unit.flipped = unit.onceUsed = false;
       unit.sweep = undefined;
@@ -500,7 +548,7 @@ export function attackOptions(state: Game, side: Side, unit: Unit, doubleSweep =
   const enemy = state.players[other(side)];
   const slot = player.field.indexOf(unit);
   const attack = definition(unit).attack;
-  if (!attack || slot < 0 || unit.flipped) return { targets: [], all: false, normal: 0, trueDamage: 0 };
+  if (!attack || slot < 0 || unit.flipped || unit.attackLocked) return { targets: [], all: false, normal: 0, trueDamage: 0 };
   let targets = attack.targets ?? [];
   let all = attack.hitAll === true || attack.mode === 'aoe';
   let damage = attack.damageByStar?.[unit.star - 1] ?? 0;
@@ -534,9 +582,10 @@ export function attackOptions(state: Game, side: Side, unit: Unit, doubleSweep =
   if (mech) for (const ally of units(player)) {
     const allyCard = definition(ally);
     if (allyCard.category === 'highFusion') damage += Number(mech.params.perHighFusion);
-    else if (allyCard.race === card.race) damage += Number(allyCard.category === 'fusion' ? mech.params.perMechanicalFusion : mech.params.perMechanicalBase);
+    else if (mechanical(ally)) damage += Number(allyCard.category === 'fusion' ? mech.params.perMechanicalFusion : mech.params.perMechanicalBase);
   }
-  if (attack.true && pure && units(player).every(ally => definition(ally).race === card.race)) damage += Number(pure.params.bonus);
+  if (attack.true && pure && units(player).every(mechanical)) damage += Number(pure.params.bonus);
+  if (attack.true) damage = Math.max(1, damage + (unit.trueGrowth ?? 0) - (unit.attackPenalty ?? 0));
   const sweepEffect = doubleSweep ? abilityOf(unit, 'active_spiral_double_sweep') : undefined;
   if (doubleSweep && !sweepEffect) return { targets: [], all: true, normal: 0, trueDamage: 0 };
   if (sweepEffect) return { targets: available, all, normal: Number(sweepEffect.params.damage), trueDamage: Number(sweepEffect.params.trueDamage) };
@@ -554,32 +603,82 @@ function pickTarget(resolution: Resolution, side: Side, label: string, targets: 
     side, label, options: unitChoices(targets),
   }))!;
 }
+function summon(state: Game, side: Side, slot: number, unit: Unit, text: string): void {
+  state.players[side].field[slot] = unit;
+  state.log.push({ kind: 'summon', battle: state.battle, round: state.round, player: side, unit: unit.id,
+    text, summoned: { slot, unit: { ...unit } } });
+}
+function leaveField(state: Game, side: Side, unit: Unit, destroyed: boolean): void {
+  removeUnits(state.players[side], [unit.id]);
+  unit.auraHp = 0;
+  if (!unit.temporary) state.players[side].bench.push(unit);
+  state.log.push({ kind: 'destroy', battle: state.battle, round: state.round, unit: unit.id, player: side,
+    text: `${definition(unit).name}${destroyed && unit.temporary ? '被破坏' : '退回升华区'}` });
+}
+function onLeaveField(state: Game, side: Side, departed: Unit, resolution: Resolution): void {
+  const player = state.players[side];
+  for (const witch of [...player.bench]) {
+    if (witch.returnsAfter?.id !== departed.id) continue;
+    const { slot } = witch.returnsAfter;
+    delete witch.returnsAfter;
+    if (player.field[slot]) continue;
+    removeUnits(player, [witch.id]);
+    witch.hp = Math.min(Number(abilityOf(witch, 'active_life_gift')?.params.returnHp ?? 10), maxHp(witch));
+    witch.acted = true;
+    summon(state, side, slot, witch, '生命之魔女以 10 HP 回到原位');
+  }
+  updateAuras(state);
+  const foes = units(state.players[other(side)]);
+  const wither = abilityOf(departed, 'wither_exit');
+  if (wither) for (const unit of foes) {
+    if (unit.warded) continue;
+    unit.attackPenalty = (unit.attackPenalty ?? 0) + Number(wither.params.attack);
+    unit.defenseFactor = (unit.defenseFactor ?? 1) * (1 - Number(wither.params.defensePercent) / 100);
+  }
+  if (abilityOf(departed, 'starry_marks')) for (const unit of foes.reverse()) {
+    const damage = departed.marks?.[unit.id] ?? 0;
+    if (damage > 0) applyHit(state, other(side), unit, departed, 0, damage, resolution);
+  }
+}
+function retire(state: Game, side: Side, unit: Unit, resolution: Resolution): void {
+  leaveField(state, side, unit, false);
+  onLeaveField(state, side, unit, resolution);
+}
 function destroy(state: Game, side: Side, target: Unit, resolution: Resolution, source?: Unit): void {
   const defender = state.players[side];
   const slot = defender.field.indexOf(target);
   if (slot < 0) return;
   const attacker = state.players[other(side)];
-  const transformation = abilityOf(target, 'death_transform_pile');
+  const necromancer = abilityOf(target, 'necromancer_transform') ? target : target.temporary ? undefined :
+    units(defender).filter(unit => unit.hp > 0 && unit !== target && abilityOf(unit, 'necromancer_transform'))
+      .sort((left, right) => right.star - left.star)[0];
+  const remains = necromancer?.star === 2 && definition(target).category === 'highFusion';
+  const transformation = !remains && abilityOf(target, 'death_transform_pile');
   const burst = abilityOf(target, 'death_burst_damage');
   const ordered = ([state.first, other(state.first)] as const)
     .flatMap(owner => units(state.players[owner]).filter(unit => unit !== target && unit.hp > 0).map(unit => ({ owner, unit })));
-  removeUnits(defender, [target.id]);
-  target.auraHp = 0;
+  const defeatedCard = definition(target);
   target.hp = 0;
-  if (!target.temporary) defender.bench.push(target);
-  state.log.push({ kind: 'destroy', battle: state.battle, round: state.round, unit: target.id, player: side,
-    text: `${definition(target).name}${target.temporary ? '被破坏' : '退回升华区'}` });
-  if (transformation) {
-    const p = transformation.params;
-    const body: Unit = { id: allocateUnit(state, side), card: String(p.transformTo), star: Number(p.transformStar),
-      hp: 0, acted: target.acted, temporary: true, bonusHp: target.stack ?? 0 };
+  leaveField(state, side, target, true);
+  if (transformation || necromancer) {
+    const card = transformation ? String(transformation.params.transformTo)
+      : remains ? 'fusion_17_corpse' : 'base_9_corpse';
+    const star = transformation ? Number(transformation.params.transformStar) : remains ? 1
+      : necromancer!.star + Number(necromancer === target);
+    const body: Unit = { id: allocateUnit(state, side), card, star, hp: 0, acted: target.acted, temporary: true,
+      bonusHp: transformation ? target.stack ?? 0 : 0 };
     body.hp = maxHp(body);
-    defender.field[slot] = body;
-    state.log.push({ kind: 'summon', battle: state.battle, round: state.round, player: side, unit: body.id,
-      text: `${definition(target).name}变为${definition(body).name}`, summoned: { slot, unit: { ...body } } });
+    summon(state, side, slot, body, `${defeatedCard.name}变为${definition(body).name}`);
   }
-  updateAuras(state);
+  onLeaveField(state, side, target, resolution);
   for (const { owner, unit } of ordered) {
+    if (!state.players[owner].field.includes(unit) || unit.hp <= 0) continue;
+    const flesh = abilityOf(unit, 'flesh_growth');
+    if (flesh) {
+      const gain = Math.min(numberAt(flesh.params.amountByStar, unit), Math.max(0, Number(flesh.params.cap) - maxHp(unit)));
+      unit.bonusHp = (unit.bonusHp ?? 0) + gain;
+      changeHealth(state, owner, unit, unit.hp + gain, '血肉支配者增加当前与最大生命');
+    }
     const stack = abilityOf(unit, 'stack_attack_on_defeat');
     if (stack) unit.stack = (unit.stack ?? 0) + numberAt(stack.params.attackPerDefeatByStar, unit);
     if (owner !== side) {
@@ -598,6 +697,20 @@ function destroy(state: Game, side: Side, target: Unit, resolution: Resolution, 
       if (team) for (const ally of units(attacker)) heal(state, other(side), ally, numberAt(team.params.healByStar, source), source);
       const extra = abilityOf(source, 'stack_damage_on_kill');
       if (extra) source.stack = (source.stack ?? 0) + Number(extra.params.damagePerKill);
+      const mimic = abilityOf(source, 'hound_mimic');
+      if (mimic && choose(resolution, { side: other(side), label: `庭达罗斯之犬是否变为${defeatedCard.name}？`,
+        options: [{ value: 1, label: '变身' }, { value: 0, label: '放弃' }],
+      })) {
+        const originalForm = source.originalForm ?? { card: source.card, star: source.star };
+        source.hp = Math.max(1, defeatedCard.hpByStar[target.star - 1] * numberAt(mimic.params.percentByStar, source) / 100);
+        source.originalForm = originalForm;
+        source.card = defeatedCard.id;
+        source.star = target.star;
+        source.stack = source.bonusHp = source.auraHp = source.trueGrowth = source.defense = 0;
+        source.onceUsed = false;
+        updateAuras(state);
+        summon(state, other(side), attacker.field.indexOf(source), source, `庭达罗斯之犬变为${defeatedCard.name}`);
+      }
     }
   }
   if (burst) {
@@ -609,19 +722,38 @@ function destroy(state: Game, side: Side, target: Unit, resolution: Resolution, 
     for (const enemy of targets) applyHit(state, other(side), enemy, target, Number(p.damage), Number(p.trueDamage), resolution, { scale: 1, noBoost: true });
   }
 }
-type HitMode = { attack?: boolean; doubleSweep?: boolean; reflect?: boolean; noBoost?: boolean; final?: boolean; scale?: number };
+type HitMode = { attack?: boolean; redirected?: boolean; exactTrue?: boolean; doubleSweep?: boolean; reflect?: boolean; noBoost?: boolean; final?: boolean; scale?: number };
+function reflectApocalypse(state: Game, side: Side, dragon: Unit, amount: number, resolution: Resolution): void {
+  const reflect = abilityOf(dragon, 'apocalypse_reflect');
+  if (!reflect || amount <= 0) return;
+  const foes = units(state.players[other(side)]).filter(unit => unit.hp > 0).reverse();
+  if (!foes.length) return;
+  const original = amount * Number(reflect.params.percent) / 100;
+  const recovery = abilityOf(dragon, 'apocalypse_reflect_heal');
+  const reduced = dragon.hp > 0 && recovery && choose(resolution, {
+    side, label: '天启龙是否减少反伤并回血？',
+    options: [{ value: 1, label: '减少并回复' }, { value: 0, label: '全量反伤' }],
+  });
+  const damage = Math.max(0, original - (reduced ? Number(recovery!.params.reduction) : 0));
+  let hitCount = 0;
+  for (const foe of foes) {
+    if (applyHit(state, other(side), foe, dragon, 0, damage, resolution, { reflect: true, exactTrue: true }).amount > 0) hitCount++;
+  }
+  if (reduced && dragon.hp > 0 && state.players[side].field.includes(dragon)) heal(state, side, dragon, hitCount, dragon);
+}
 function applyHit(state: Game, side: Side, target: Unit, source: Unit, normal: number, trueDamage: number,
   resolution: Resolution, mode: HitMode = {}): { amount: number; killed: boolean } {
   const none = { amount: 0, killed: false };
   const defender = state.players[side];
-  if (!defender.field.includes(target) || target.hp <= 0) return none;
+  if (!defender.field.includes(target) || target.hp <= 0 || target.warded && !mode.attack && !mode.redirected) return none;
   const attacker = state.players[other(side)];
   if (mode.attack && target.flipped) target.flipped = false;
   const ignoreDefense = abilityOf(source, 'ignore_defense_except_inherent');
+  const bypassReduction = !!abilityOf(target, 'colossus_absorb');
   const king = abilityOf(target, 'king_damage_reduction_aura');
   let fixed = 0;
   const percentages: number[] = [];
-  if (!ignoreDefense) {
+  if (!ignoreDefense && !bypassReduction) {
     if (king) fixed = (king.params.selfReductionByStar as { value: number }[])[target.star - 1].value;
     else {
       fixed = (definition(target).defenseByStar?.[target.star - 1] ?? 0) + (target.defense ?? 0);
@@ -633,21 +765,38 @@ function applyHit(state: Game, side: Side, target: Unit, source: Unit, normal: n
       }
     }
   }
+  if (!ignoreDefense && !bypassReduction) {
+    if (!king) for (const ally of units(defender)) {
+      if (ally !== target) fixed += Number(abilityOf(ally, 'starry_aura')?.params.defense ?? 0);
+    }
+  }
   const scale = mode.scale ?? 1;
   const boosted = normal > 0 ? Math.max(constants.minDamage, Math.floor((normal +
     (mode.noBoost || mode.final ? 0 : attackBoost(attacker, source))) * scale)) : 0;
   let sanctuary = 0;
-  if (!mode.final && !king && defender.field[2] === target) {
+  if (!mode.final && !king && !bypassReduction && defender.field[2] === target) {
     for (const skill of activeSkills(defender, 'middle_slot_defense_bonus')) {
       const tiers = skill.params.thresholds as { damageMin: number; damageMax: number | null; defenseBonus: number }[];
       sanctuary += tiers.find(tier => boosted >= tier.damageMin && (tier.damageMax === null || boosted <= tier.damageMax))?.defenseBonus ?? 0;
     }
   }
-  fixed += sanctuary;
+  const ownField = defender.aSlot && abilityOf(defender.aSlot, 'apocalypse_debuff');
+  const enemyField = !target.warded && attacker.aSlot && abilityOf(attacker.aSlot, 'apocalypse_debuff');
+  const defenseLoss = (target.defensePenalty ?? 0) +
+    Number(ownField ? ownField.params.friendly : 0) + Number(enemyField ? enemyField.params.enemy : 0);
+  const effectiveDefense = (defense: number) => Math.max(0, defense * (target.defenseFactor ?? 1) - defenseLoss);
+  const sanctuaryReduction = effectiveDefense(fixed + sanctuary) - effectiveDefense(fixed);
+  fixed = effectiveDefense(fixed + sanctuary);
   const before = target.hp;
   const ordinary = normal > 0 ? mode.final ? boosted : ordinaryDamage(boosted, fixed, percentages) : 0;
-  const real = trueDamage > 0 ? Math.max(constants.minDamage, Math.floor(trueDamage * scale)) : 0;
-  const amount = ordinary + real;
+  const real = trueDamage > 0 ? mode.exactTrue ? trueDamage * scale : Math.max(constants.minDamage, Math.floor(trueDamage * scale)) : 0;
+  let amount = ordinary + real;
+  const guardian = !bypassReduction && !mode.redirected && adjacent(defender, target).find(ally => ally.hp > 0 && abilityOf(ally, 'colossus_absorb'));
+  const absorbed = guardian ? Math.floor(amount * Number(abilityOf(guardian, 'colossus_absorb')!.params.percent) / 100) : 0;
+  amount -= absorbed;
+  if (guardian && absorbed > 0) applyHit(state, side, guardian, source, 0, absorbed, resolution,
+    { redirected: true, exactTrue: true, reflect: mode.reflect });
+  if (!defender.field.includes(target) || target.hp <= 0) return none;
   if (amount <= 0) return none;
   const protector = amount >= before && mode.attack && !mode.doubleSweep
     ? protectingFishman(defender.field, target)
@@ -672,10 +821,12 @@ function applyHit(state: Game, side: Side, target: Unit, source: Unit, normal: n
     ordinary && `普通 ${boosted === ordinary ? ordinary : `${boosted}→${ordinary}`}`,
     real && `真伤 ${real}`,
   ].filter(Boolean).join(' + ');
-  const reduction = sanctuary ? ` · 圣域抵挡 ${sanctuary}` : '';
+  const reduction = sanctuaryReduction ? ` · 圣域抵挡 ${sanctuaryReduction}` : '';
+  const interception = absorbed ? ` · 巨像分担 ${absorbed}` : '';
   state.log.push({ kind: 'damage', battle: state.battle, round: state.round, unit: target.id, source: source.id, player: side,
-    text: `${definition(source).name} → ${definition(target).name} · ${mode.reflect ? '反伤' : parts}${reduction}`,
+    text: `${definition(source).name} → ${definition(target).name} · ${mode.reflect ? '反伤' : parts}${reduction}${interception}`,
     amount, before, after: target.hp });
+  if (!mode.reflect) reflectApocalypse(state, side, target, before - target.hp, resolution);
   const reflect = abilityOf(target, 'reflect_true_damage');
   if (reflect && !mode.reflect && attacker.field.includes(source)) {
     applyHit(state, other(side), source, target, 0, Number(reflect.params.damage), resolution, { reflect: true });
@@ -701,13 +852,34 @@ function performAttack(state: Game, side: Side, unit: Unit, targetId: number | u
     const step = unit.sweep?.step ?? 1;
     unit.sweep = { column: wrapSlot(column + step), step };
   }
+  const growth = abilityOf(unit, 'garden_growth');
+  const execution = abilityOf(unit, 'garden_execute');
+  const mark = abilityOf(unit, 'starry_marks');
+  const wither = abilityOf(unit, 'wither_hit');
   let killDamage = 0;
   for (const target of targets) {
+    if (mark && !target.warded) {
+      unit.marks ??= {};
+      unit.marks[target.id] = (unit.marks[target.id] ?? 0) + 1;
+    }
     const hit = applyHit(state, other(side), target, unit, options.normal, options.trueDamage, resolution,
       { attack: true, scale, final: doubleSweep, doubleSweep });
     if (hit.killed) killDamage = hit.amount;
+    if (!enemy.field.includes(target) || target.hp <= 0) continue;
+    if (execution && target.hp <= Number(execution.params.threshold)) {
+      applyHit(state, other(side), target, unit, 0, Number(execution.params.damage), resolution);
+    }
+    if (wither && !target.warded && player.field.includes(unit)) {
+      const selection = choose(resolution, { side, label: '凋灵之魔女选择减益',
+        options: [{ value: 0, label: '攻击 −1' }, { value: 1, label: '防御 −1' }],
+      });
+      const reduction = Number(wither.params.amount);
+      if (selection === 0) target.attackPenalty = (target.attackPenalty ?? 0) + reduction;
+      else target.defensePenalty = (target.defensePenalty ?? 0) + reduction;
+    }
   }
   if (!player.field.includes(unit) || !unit.hp) return;
+  if (growth) unit.trueGrowth = (unit.trueGrowth ?? 0) + Number(growth.params.bonus);
   const tower = abilityOf(unit, 'attack_again_on_kill');
   const extraTargets = tower && killDamage ? attackOptions(state, side, unit).targets : [];
   if (extraTargets.length) {
@@ -726,7 +898,7 @@ function useAbility(state: Game, side: Side, unit: Unit, intent: Extract<Intent,
   const player = state.players[side];
   const enemies = state.players[other(side)];
   const ability = definition(unit).abilities.find(ability => ability.kind === 'active');
-  rule(ability && !unit.flipped, '该从者没有主动技');
+  rule(ability && canUseActive(unit), '该从者无法发动主动技');
   const params = ability.params;
   const skillName = ability.effect === 'active_spiral_double_sweep' ? ability.name : '主动技';
   state.log.push({ kind: 'effect', text: `${definition(unit).name}发动${skillName}`, battle: state.battle,
@@ -735,6 +907,27 @@ function useAbility(state: Game, side: Side, unit: Unit, intent: Extract<Intent,
   const target = units(enemies).find(candidate => candidate.id === intent.target);
   const ally = units(player).find(candidate => candidate.id === intent.target);
   switch (ability.effect) {
+    case 'active_saint_ward':
+      rule(ally && ally !== unit, '请选择另一名友军');
+      ally.warded = true;
+      delete ally.attackPenalty;
+      delete ally.defensePenalty;
+      delete ally.defenseFactor;
+      delete ally.attackLocked;
+      delete ally.activeLocked;
+      delete ally.nonMandatoryLocked;
+      retire(state, side, unit, resolution);
+      break;
+    case 'active_life_gift': {
+      rule(ally && ally !== unit && !unit.gifted, '请选择另一名友军，生命赠礼每场一次');
+      const amount = unit.hp * Number(params.percent) / 100;
+      ally.bonusHp = (ally.bonusHp ?? 0) + amount;
+      changeHealth(state, side, ally, ally.hp + amount, '生命之魔女赠予生命');
+      unit.gifted = true;
+      unit.returnsAfter = { id: ally.id, slot: ownSlot };
+      retire(state, side, unit, resolution);
+      break;
+    }
     case 'active_spiral_double_sweep':
       performAttack(state, side, unit, undefined, resolution, 1, true);
       break;
@@ -763,8 +956,10 @@ function useAbility(state: Game, side: Side, unit: Unit, intent: Extract<Intent,
     case 'active_swap_hp_with_ally': {
       rule(ally && ally !== unit, '请选择另一名友军');
       const prior = unit.hp;
-      changeHealth(state, side, unit, Math.min(maxHp(unit), ally.hp), `${definition(unit).name}交换生命`);
+      const priorAlly = ally.hp;
+      changeHealth(state, side, unit, Math.min(maxHp(unit), priorAlly), `${definition(unit).name}交换生命`);
       changeHealth(state, side, ally, Math.min(maxHp(ally), prior), `${definition(ally).name}交换生命`);
+      reflectApocalypse(state, side, ally, priorAlly - ally.hp, resolution);
       break;
     }
     case 'active_grant_extra_attack': {
@@ -803,6 +998,7 @@ function beginSmallRound(state: Game, side: Side): void {
   state.active = side;
   const player = state.players[side];
   for (const unit of units(player)) {
+    if (unit.lockUsed) unit.lockUsed = false;
     const holy = abilityOf(unit, 'own_round_heal_adjacent');
     if (holy) for (const target of [unit, ...adjacent(player, unit)]) {
       heal(state, side, target, Number(holy.params.heal), unit);
@@ -811,6 +1007,11 @@ function beginSmallRound(state: Game, side: Side): void {
 }
 function advanceBattle(state: Game, actedSide: Side): void {
   if (finishIfEmpty(state)) return;
+  for (const unit of units(state.players[actedSide])) {
+    if (unit.attackLocked || unit.activeLocked || unit.nonMandatoryLocked) {
+      unit.attackLocked = unit.activeLocked = unit.nonMandatoryLocked = false;
+    }
+  }
 
   for (const side of [0, 1] as const) {
     const lineup = units(state.players[side]);
@@ -843,10 +1044,20 @@ function battleAction(state: Game, side: Side, intent: Intent, resolution: Resol
   rule(intent.type === 'attack' || intent.type === 'skip' || intent.type === 'ability' || intent.type === 'arcane', '当前为战斗阶段');
   const [unit] = select(units(state.players[side]), [intent.id]);
   if (intent.type === 'arcane') {
-    rule(abilityOf(unit, 'swap_two_allies_once') && !unit.onceUsed, '本场无法再次免费换位');
+    rule(canUseActive(unit) && abilityOf(unit, 'swap_two_allies_once') && !unit.onceUsed, '本场无法再次免费换位');
     const [first, second] = select(units(state.players[side]), [intent.first, intent.second]);
     swapPositions(state, side, first, second);
     unit.onceUsed = true;
+    return;
+  }
+  if (intent.type === 'ability' && definition(unit).abilities.some(ability => ability.effect === 'active_ancient_lock')) {
+    rule(canUseActive(unit) && !unit.lockUsed, '支配封锁本小轮只能发动一次');
+    const target = units(state.players[other(side)]).find(enemy => enemy.id === intent.target);
+    rule(target, '请选择一名在场敌人');
+    unit.lockUsed = true;
+    if (!target.warded) target.attackLocked = target.nonMandatoryLocked = true;
+    state.log.push({ kind: 'effect', text: `远古支配者锁定${definition(target).name}`,
+      battle: state.battle, round: state.round, player: side, unit: unit.id });
     return;
   }
   rule(!unit.acted && !unit.flipped, '该从者已行动');
@@ -855,11 +1066,10 @@ function battleAction(state: Game, side: Side, intent: Intent, resolution: Resol
     state.log.push({ kind: 'action', text: `${definition(unit).name}${intent.type === 'attack' ? '发起攻击' : '跳过'}`,
       battle: state.battle, round: state.round, unit: unit.id, player: side, acted: true });
   }
-  const options = attackOptions(state, side, unit);
   if (intent.type === 'ability') {
     useAbility(state, side, unit, intent, resolution);
   } else if (intent.type === 'skip') {
-    rule(options.targets.length === 0, '存在合法攻击目标，不能跳过');
+    rule(attackOptions(state, side, unit).targets.length === 0, '存在合法攻击目标，不能跳过');
   } else {
     performAttack(state, side, unit, intent.target, resolution);
   }
@@ -929,6 +1139,9 @@ export function replay(seed: number, actions: readonly { side: Side; intent: Int
 
 
 validateCards(new Set([
+  'active_saint_ward', 'garden_growth', 'garden_execute', 'active_life_gift', 'apocalypse_debuff',
+  'necromancer_transform', 'active_ancient_lock', 'starry_aura', 'starry_marks', 'apocalypse_reflect',
+  'apocalypse_reflect_heal', 'colossus_absorb', 'hound_mimic', 'flesh_growth', 'wither_hit', 'wither_exit', 'battle_start_mothership',
   'heal_self', 'adjacent_allies_hp_max', 'adjacent_allies_attack', 'active_self_hp_heal_allies',
   'active_damage_or_heal', 'mid_position_bonus_damage', 'protect_non_fishman_allies_low_hp',
   'active_damage_then_self_destroy', 'ignore_defense_except_inherent', 'on_kill_gain_lp',

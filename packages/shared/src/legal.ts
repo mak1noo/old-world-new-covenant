@@ -1,5 +1,5 @@
 import { cardBySerial, cards, constants, type Card, type Recipe } from './cards';
-import { applyIntent, attackOptions, canSublimate, definition, isNumberOnly, other, units, type Game, type Intent, type Side, type Unit } from './game';
+import { applyIntent, attackOptions, canUseActive, canSublimate, definition, isNumberOnly, other, units, type Game, type Intent, type Side, type Unit } from './game';
 
 const fusionCards = cards.filter((card): card is Card & { recipe: Recipe } => card.recipe !== undefined);
 export type FusionOption = { card: Card; recipe: Recipe; materials: Unit[][]; craftable: boolean };
@@ -24,13 +24,17 @@ export function battleIntents(game: Game, side: Side): Intent[] {
     const { targets, all } = attackOptions(game, side, unit);
     const id = unit.id;
     const free = definition(unit).abilities.find(ability => ability.effect === 'swap_two_allies_once' && unit.star === ability.condition?.selfStar);
-    if (free && !unit.onceUsed && !unit.flipped) for (let left = 0; left < friendly.length; left++) {
+    if (free && !unit.onceUsed && canUseActive(unit)) for (let left = 0; left < friendly.length; left++) {
       for (const right of friendly.slice(left + 1)) intents.push({ type: 'arcane', id, first: friendly[left].id, second: right.id });
+    }
+    if (canUseActive(unit) && !unit.lockUsed && definition(unit).abilities.some(ability => ability.effect === 'active_ancient_lock')) {
+      for (const target of enemies) intents.push({ type: 'ability', id, target: target.id });
     }
     if (unit.acted || unit.flipped) continue;
     if (!targets.length) intents.push({ type: 'skip', id });
     else if (all) intents.push({ type: 'attack', id });
     else intents.push(...targets.map(target => ({ type: 'attack' as const, id, target: target.id })));
+    if (!canUseActive(unit)) continue;
     for (const ability of definition(unit).abilities.filter(ability => ability.kind === 'active')) {
       const emit = (target?: Unit, ally?: Unit) => intents.push({ type: 'ability', id, target: target?.id, ally: ally?.id });
       const teammates = friendly.filter(candidate => candidate !== unit);
@@ -55,6 +59,11 @@ export function battleIntents(game: Game, side: Side): Intent[] {
         case 'active_true_damage_self_destroy':
           for (const enemy of enemies) emit(enemy);
           break;
+        case 'active_life_gift':
+          if (unit.gifted) break;
+          for (const ally of teammates) emit(ally);
+          break;
+        case 'active_saint_ward':
         case 'active_swap_hp_with_ally':
         case 'active_swap_position':
           for (const ally of teammates) emit(ally);
@@ -73,7 +82,7 @@ export function battleIntents(game: Game, side: Side): Intent[] {
 export function developmentOptions(game: Game, side: Side): Intent[] {
   const player = game.players[side];
   const candidates: Intent[] = [{ type: 'ready' }];
-  const inventory = [...player.bench, ...units(player)];
+  const inventory = [...player.bench, ...units(player), ...(player.aSlot ? [player.aSlot] : [])];
   const hand = player.hand;
   for (let i = 0; i < hand.length; i++) for (let j = i + 1; j < hand.length; j++) {
     for (let k = j + 1; k < hand.length; k++) {
@@ -109,10 +118,16 @@ export function developmentOptions(game: Game, side: Side): Intent[] {
     if (match) candidates.push({ type: 'sum', ids: match, total: target });
   }
   for (const [slot, card] of player.shop.entries()) if (card && player.lp >= constants.shopBuyCostLp) candidates.push({ type: 'buy', slot });
-  for (const unit of player.bench) for (const [slot, occupant] of player.field.entries()) {
+  for (const unit of player.bench) {
     const card = definition(unit);
-    if (!occupant && (card.category === 'base' || !player.field.some(other => other?.card === unit.card))) {
-      candidates.push({ type: 'place', id: unit.id, slot });
+    if (card.category === 'field') {
+      if (!player.aSlot) candidates.push({ type: 'place', id: unit.id, slot: -1 });
+      continue;
+    }
+    for (const [slot, occupant] of player.field.entries()) {
+      if (!occupant && (card.category === 'base' || !player.field.some(other => other?.card === unit.card))) {
+        candidates.push({ type: 'place', id: unit.id, slot });
+      }
     }
   }
   const seen = new Set<string>();
@@ -124,11 +139,16 @@ export function developmentOptions(game: Game, side: Side): Intent[] {
     const pair = inventory.find(ally => ally !== unit && ally.card === unit.card && ally.star === unit.star);
     if (pair) candidates.push({ type: 'star', ids: [unit.id, pair.id] });
   }
-  for (const card of cards) {
+  const byCard = new Map<string, Unit[]>();
+  for (const unit of [...inventory].sort((a, b) => a.star - b.star)) {
+    const matches = byCard.get(unit.card);
+    if (matches) matches.push(unit);
+    else byCard.set(unit.card, [unit]);
+  }
+  for (const card of fusionCards) {
     const recipe = card.recipe;
-    if (!recipe || recipe.lpCost > player.lp) continue;
-    const materials = recipe.materials.map(material => inventory.filter(unit => unit.card === material.id)
-      .sort((a, b) => a.star - b.star).slice(0, material.count));
+    if (recipe.lpCost > player.lp) continue;
+    const materials = recipe.materials.map(material => byCard.get(material.id)?.slice(0, material.count) ?? []);
     if (materials.every((matches, index) => matches.length === recipe.materials[index].count)) {
       candidates.push({ type: 'fuse', card: card.id, ids: materials.flat().map(unit => unit.id) });
     }

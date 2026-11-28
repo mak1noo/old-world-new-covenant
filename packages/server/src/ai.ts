@@ -17,12 +17,13 @@ function cardValue(card: ModelCard, star = 1): number {
 function prepValue(game: Game, side: Side, intent: Intent, hard: boolean): number {
   const own = game.players[side];
   const field = units(own);
-  const inventory = [...own.bench, ...field];
+  const inventory = [...own.bench, ...field, ...(own.aSlot ? [own.aSlot] : [])];
   switch (intent.type) {
     case 'ready': return 0;
     case 'sum': return hard ? 10 + 1 / intent.ids.length : 3;
     case 'place': {
       const unit = own.bench.find(unit => unit.id === intent.id)!;
+      if (intent.slot < 0) return 22;
       if (!hard) return 20 - intent.slot * 0.1;
       const simulation = structuredClone(game);
       const place = simulation.players[side].bench.find(item => item.id === unit.id)!;

@@ -3,7 +3,7 @@ import { cardBySerial, cards, constants, skills, validateCards } from './cards';
 
 test('全部卡牌、技能和素材引用有效', () => {
   expect(validateCards).not.toThrow();
-  expect(cards).toHaveLength(30);
+  expect(cards).toHaveLength(43);
   expect(skills).toHaveLength(16);
   expect(cardBySerial.size).toBe(12);
 });

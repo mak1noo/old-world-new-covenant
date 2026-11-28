@@ -67,8 +67,8 @@
     },
     "aSlot": {
       "exists": true,
-      "unlocked": false,
-      "note": "位于每个玩家视角主站位最左侧的额外站位；当前版本没有卡牌可放入，界面显示锁定空槽。"
+      "unlocked": true,
+      "note": "用于放置场地魔法，准备阶段可更换，战斗中无法被攻击。"
     },
     "targeting": {
       "front": "与攻击者同一列的敌方站位",
@@ -1875,6 +1875,796 @@
             "usableInOwnSmallRound": true
           },
           "text": "主动技：选择一名敌人造成40真伤，之后自身破坏；自身HP小于等于50%时改为20真伤。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_20",
+      "category": "fusion",
+      "name": "救国圣女",
+      "race": "人类种",
+      "maxStar": 2,
+      "recipe": {
+        "lpCost": 0,
+        "materials": [
+          {
+            "kind": "base",
+            "id": "base_0_angel",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_a_spirit",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_6_knight",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        2,
+        2
+      ],
+      "apByStar": [
+        8,
+        12
+      ],
+      "attack": null,
+      "abilities": [
+        {
+          "id": "saint_sacrifice",
+          "name": "救国祈护",
+          "kind": "active",
+          "effect": "active_saint_ward",
+          "mandatory": false,
+          "params": {},
+          "text": "选择一名其他友军。自己退场，使该友军在本场战斗中抵挡敌方负面效果。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_21",
+      "category": "highFusion",
+      "name": "庭院之魔女",
+      "race": "妖精种、幻想种",
+      "maxStar": 1,
+      "recipe": {
+        "lpCost": 5,
+        "materials": [
+          {
+            "kind": "fusion",
+            "id": "fusion_11_astrologer",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_14_star_caller",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_15_arcane_mage",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        35
+      ],
+      "apByStar": [
+        12
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "any"
+        ],
+        "damageByStar": [
+          12
+        ],
+        "true": true
+      },
+      "abilities": [
+        {
+          "id": "garden_growth",
+          "name": "真伤成长",
+          "kind": "triggered",
+          "effect": "garden_growth",
+          "mandatory": true,
+          "params": {
+            "bonus": 2
+          },
+          "text": "完成一次攻击后，本场后续攻击真伤增加 2 点（必发）。"
+        },
+        {
+          "id": "garden_execute",
+          "name": "庭院追击",
+          "kind": "triggered",
+          "effect": "garden_execute",
+          "mandatory": true,
+          "params": {
+            "threshold": 4,
+            "damage": 4
+          },
+          "text": "被攻击目标在该次攻击后仍在场且 HP≤4，则对其追加 4 点真伤（必发）。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_22",
+      "category": "highFusion",
+      "name": "生命之魔女",
+      "race": "妖精种、幻想种",
+      "maxStar": 1,
+      "recipe": {
+        "lpCost": 5,
+        "materials": [
+          {
+            "kind": "fusion",
+            "id": "fusion_11_astrologer",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_01_underworld_golem",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_15_arcane_mage",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        20
+      ],
+      "apByStar": [
+        12
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "any"
+        ],
+        "damageByStar": [
+          15
+        ],
+        "true": false
+      },
+      "abilities": [
+        {
+          "id": "life_gift",
+          "name": "生命赠礼",
+          "kind": "active",
+          "effect": "active_life_gift",
+          "mandatory": false,
+          "params": {
+            "percent": 80,
+            "returnHp": 10
+          },
+          "text": "本场一次。选择另一名友军，使其 HP 上限和当前 HP 同时增加魔女当前 HP 的 80%，然后魔女退场。该友军退场时，魔女尝试以 10 HP 回到原位。原位被占则留在升华区。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_23",
+      "category": "field",
+      "name": "终末启示录（α）",
+      "race": "场地魔法",
+      "maxStar": 1,
+      "recipe": {
+        "lpCost": 3,
+        "materials": [
+          {
+            "kind": "base",
+            "id": "base_4_apostle",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_9_corpse",
+            "count": 3
+          }
+        ]
+      },
+      "hpByStar": [
+        0
+      ],
+      "apByStar": [
+        0
+      ],
+      "attack": null,
+      "abilities": [
+        {
+          "id": "apocalypse_debuff",
+          "name": "终末启示",
+          "kind": "continuous",
+          "effect": "apocalypse_debuff",
+          "mandatory": true,
+          "params": {
+            "friendly": 5,
+            "enemy": 8
+          },
+          "text": "放入 a 位时，己方防御减 5，敌方防御减 8，最低为 0（必发）。本卡作为场地魔法，无法被攻击。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_24",
+      "category": "fusion",
+      "name": "亡灵魔术师",
+      "race": "人类种",
+      "maxStar": 2,
+      "recipe": {
+        "lpCost": 3,
+        "materials": [
+          {
+            "kind": "base",
+            "id": "base_5_plague",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_9_corpse",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_a_spirit",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        15,
+        20
+      ],
+      "apByStar": [
+        6,
+        10
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "any"
+        ],
+        "damageByStar": [
+          8,
+          12
+        ],
+        "true": false
+      },
+      "abilities": [
+        {
+          "id": "necromancer_transform",
+          "name": "亡灵转生",
+          "kind": "triggered",
+          "effect": "necromancer_transform",
+          "mandatory": true,
+          "params": {},
+          "text": "友军被破坏时，原格出现一星／二星死尸。自己被破坏时，在原格变成二星／三星死尸。二星时被破坏的友方高融卡改为亡骸Ⅰ。诞生的临时从者只留本场。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_25",
+      "category": "highFusion",
+      "name": "远古支配者",
+      "race": "死灵种",
+      "maxStar": 1,
+      "recipe": {
+        "lpCost": 5,
+        "materials": [
+          {
+            "kind": "base",
+            "id": "base_9_corpse",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_17_corpse",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_24",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        35
+      ],
+      "apByStar": [
+        14
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "any"
+        ],
+        "damageByStar": [
+          12
+        ],
+        "true": false,
+        "trueDamageByStar": [
+          5
+        ]
+      },
+      "abilities": [
+        {
+          "id": "ancient_lock",
+          "name": "支配封锁",
+          "kind": "active",
+          "effect": "active_ancient_lock",
+          "mandatory": false,
+          "params": {},
+          "text": "每个己方小轮可免费选择一名敌人。该目标在当前小轮和其下一次行动前无法使用非必发技能，其下一小轮也无法攻击。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_26",
+      "category": "highFusion",
+      "name": "星空之魔女",
+      "race": "妖精种、幻想种",
+      "maxStar": 1,
+      "recipe": {
+        "lpCost": 5,
+        "materials": [
+          {
+            "kind": "fusion",
+            "id": "fusion_11_astrologer",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_14_star_caller",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_01_underworld_golem",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        35
+      ],
+      "apByStar": [
+        13
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "front",
+          "front_left",
+          "front_right"
+        ],
+        "damageByStar": [
+          15
+        ],
+        "true": true
+      },
+      "abilities": [
+        {
+          "id": "starry_aura",
+          "name": "星空加护",
+          "kind": "continuous",
+          "effect": "starry_aura",
+          "mandatory": true,
+          "params": {
+            "defense": 3,
+            "attack": 4
+          },
+          "text": "其他友军普通伤害减免 3 点、普通攻击伤害增加 4 点（必发）。"
+        },
+        {
+          "id": "starry_marks",
+          "name": "星光",
+          "kind": "triggered",
+          "effect": "starry_marks",
+          "mandatory": true,
+          "params": {},
+          "text": "每次攻击给目标叠一层星光。自己退场时，对仍在场的标记目标每层造成 1 点真伤（必发）。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_27",
+      "category": "highFusion",
+      "name": "天启龙",
+      "race": "天使种、龙种",
+      "maxStar": 1,
+      "recipe": {
+        "lpCost": 5,
+        "materials": [
+          {
+            "kind": "fusion",
+            "id": "fusion_01_underworld_golem",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_08_bug_queen",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_04_dragon",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        40
+      ],
+      "apByStar": [
+        12
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "any"
+        ],
+        "damageByStar": [
+          14
+        ],
+        "true": false,
+        "trueDamageByStar": [
+          3
+        ]
+      },
+      "abilities": [
+        {
+          "id": "apocalypse_reflect",
+          "name": "天启反伤",
+          "kind": "triggered",
+          "effect": "apocalypse_reflect",
+          "mandatory": true,
+          "params": {
+            "percent": 40
+          },
+          "text": "每次扣除 HP 时，以实际扣除量的 40% 对所有敌军造成真伤。反伤不会再次引发反伤（必发）。"
+        },
+        {
+          "id": "apocalypse_reflect_heal",
+          "name": "天启回生",
+          "kind": "triggered",
+          "effect": "apocalypse_reflect_heal",
+          "mandatory": false,
+          "params": {
+            "reduction": 2
+          },
+          "text": "可将每名敌军的反伤减少 2 点，并回复实际受到反伤的敌军数量的 HP。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_28",
+      "category": "fusion",
+      "name": "巨像",
+      "race": "机械种、幻想种",
+      "maxStar": 2,
+      "recipe": {
+        "lpCost": 3,
+        "materials": [
+          {
+            "kind": "base",
+            "id": "base_7_giant_bird",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_4_apostle",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_8_fishman",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        20,
+        25
+      ],
+      "apByStar": [
+        4,
+        6
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "front"
+        ],
+        "damageByStar": [
+          10,
+          10
+        ],
+        "true": false
+      },
+      "abilities": [
+        {
+          "id": "colossus_absorb",
+          "name": "巨像承伤",
+          "kind": "continuous",
+          "effect": "colossus_absorb",
+          "mandatory": true,
+          "params": {
+            "percent": 50
+          },
+          "text": "吸收左右紧邻友军受到的结算伤害的一半，向下取整。巨像受到的伤害不受减伤效果影响（必发）。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_29",
+      "category": "fusion",
+      "name": "庭达罗斯之犬",
+      "race": "幻想种",
+      "maxStar": 2,
+      "recipe": {
+        "lpCost": 3,
+        "materials": [
+          {
+            "kind": "base",
+            "id": "base_9_corpse",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_5_plague",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_3_banner",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        10,
+        20
+      ],
+      "apByStar": [
+        8,
+        12
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "any"
+        ],
+        "damageByStar": [
+          8,
+          10
+        ],
+        "true": false
+      },
+      "abilities": [
+        {
+          "id": "hound_mimic",
+          "name": "追猎变形",
+          "kind": "triggered",
+          "effect": "hound_mimic",
+          "mandatory": false,
+          "params": {
+            "percentByStar": [
+              50,
+              10
+            ]
+          },
+          "text": "击破敌军时可复制它的卡牌和星级，变身后获得该敌军初始 HP 的 50%／10%，至少 1 HP。本场结束后复原。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_30",
+      "category": "fusion",
+      "name": "血肉支配者",
+      "race": "死灵种",
+      "maxStar": 2,
+      "recipe": {
+        "lpCost": 3,
+        "materials": [
+          {
+            "kind": "base",
+            "id": "base_5_plague",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_9_corpse",
+            "count": 3
+          }
+        ]
+      },
+      "hpByStar": [
+        15,
+        20
+      ],
+      "apByStar": [
+        6,
+        10
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "front",
+          "front_left",
+          "front_right"
+        ],
+        "damageByStar": [
+          10,
+          10
+        ],
+        "true": false
+      },
+      "abilities": [
+        {
+          "id": "flesh_growth",
+          "name": "血肉成长",
+          "kind": "triggered",
+          "effect": "flesh_growth",
+          "mandatory": true,
+          "params": {
+            "amountByStar": [
+              3,
+              4
+            ],
+            "cap": 35
+          },
+          "text": "每有一名从者阵亡，自己当前 HP 和 HP 上限增加 3／4 点，HP 上限最多因本效果增至 35（必发）。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_31",
+      "category": "highFusion",
+      "name": "凋灵之魔女",
+      "race": "妖精种、幻想种",
+      "maxStar": 1,
+      "recipe": {
+        "lpCost": 8,
+        "materials": [
+          {
+            "kind": "fusion",
+            "id": "fusion_11_astrologer",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_24",
+            "count": 1
+          },
+          {
+            "kind": "fusion",
+            "id": "fusion_30",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        35
+      ],
+      "apByStar": [
+        12
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "any"
+        ],
+        "damageByStar": [
+          12
+        ],
+        "true": false,
+        "trueDamageByStar": [
+          2
+        ]
+      },
+      "abilities": [
+        {
+          "id": "wither_hit",
+          "name": "凋灵侵蚀",
+          "kind": "triggered",
+          "effect": "wither_hit",
+          "mandatory": true,
+          "params": {
+            "amount": 1
+          },
+          "text": "命中仍在场的敌军时，选择使其攻击或防御减少 1 点，持续到本场结束（必发）。"
+        },
+        {
+          "id": "wither_exit",
+          "name": "凋灵余波",
+          "kind": "triggered",
+          "effect": "wither_exit",
+          "mandatory": true,
+          "params": {
+            "defensePercent": 30,
+            "attack": 4
+          },
+          "text": "自己退场时，全体敌军防御降低 30%，攻击减少 4 点，持续到本场结束（必发）。"
+        }
+      ]
+    },
+    {
+      "id": "fusion_32",
+      "category": "fusion",
+      "name": "母舰到临者",
+      "race": "机械种",
+      "maxStar": 2,
+      "recipe": {
+        "lpCost": 3,
+        "materials": [
+          {
+            "kind": "base",
+            "id": "base_2_soldier",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_3_banner",
+            "count": 1
+          },
+          {
+            "kind": "base",
+            "id": "base_6_knight",
+            "count": 1
+          }
+        ]
+      },
+      "hpByStar": [
+        10,
+        12
+      ],
+      "apByStar": [
+        6,
+        8
+      ],
+      "attack": {
+        "mode": "select",
+        "targets": [
+          "front"
+        ],
+        "damageByStar": [
+          13,
+          13
+        ],
+        "true": false
+      },
+      "abilities": [
+        {
+          "id": "mothership_silence",
+          "name": "降临干扰",
+          "kind": "battle_start",
+          "effect": "battle_start_mothership",
+          "mandatory": false,
+          "params": {},
+          "text": "开战时可发动一次，令敌军在下一个小轮无法发动主动技能。免费发动，被动效果照常结算。"
+        },
+        {
+          "id": "mothership_pure",
+          "name": "纯械协同",
+          "kind": "continuous",
+          "effect": "conditional_damage_bonus",
+          "mandatory": true,
+          "params": {
+            "condition": {
+              "mechanicalBaseOnly": true
+            },
+            "bonus": 2
+          },
+          "text": "在场升华卡全属于机械种（或没有升华卡）时，攻击加 2（必发）。"
         }
       ]
     }

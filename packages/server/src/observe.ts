@@ -3,7 +3,7 @@ import { definition, other, units, type Game, type Intent, type LogEntry, type R
 
 export function observedAction(game: Game, side: Side, intent: Intent): LogEntry {
   const player = game.players[side];
-  const friendly = [...units(player), ...player.bench];
+  const friendly = [...units(player), ...player.bench, ...(player.aSlot ? [player.aSlot] : [])];
   const unitsById = new Map([...friendly, ...units(game.players[other(side)])].map(unit => [unit.id, unit]));
   const handById = new Map(player.hand.map(card => [card.id, card]));
   const rawName = (card?: RawCard | null) => card ? `${card.serial} ${cardBySerial.get(card.serial)!.name}` : '空位';
@@ -23,6 +23,7 @@ export function observedAction(game: Game, side: Side, intent: Intent): LogEntry
       case 'sublimate': return `升华 ${handNames(action.ids)} → ${cardBySerial.get(action.serial)!.name}`;
       case 'sum': return `用 ${handNames(action.ids)} 凑 ${action.total}`;
       case 'place': {
+        if (action.slot === -1) return `将 ${unitName(action.id)} 放入 a 位`;
         const position = positions.order[action.slot] as keyof typeof positions.namesZh;
         const occupant = player.field[action.slot];
         const unit = unitName(action.id);

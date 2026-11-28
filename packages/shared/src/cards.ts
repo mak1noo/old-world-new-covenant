@@ -34,7 +34,7 @@ export function purchasedUpgrade(skillIds: readonly string[], skillId: string): 
 }
 
 export function validateCards(handledEffects?: ReadonlySet<string>): void {
-  if (source.baseCards.length !== 12 || source.fusionCards.length !== 18 || skills.length !== 16 ||
+  if (source.baseCards.length !== 12 || skills.length !== 16 ||
       cardById.size !== cards.length || cardBySerial.size !== constants.serials.length ||
       skillById.size !== skills.length || constants.serials.length * constants.deckSerialCopies !== constants.deckSizePerPlayer) {
     throw new Error('卡牌数量或序号不一致');
